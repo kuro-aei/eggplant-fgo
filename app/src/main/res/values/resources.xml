@@ -1,0 +1,10 @@
+<resources>
+    <string name="app_name">Eggplant</string>
+    <color name="ink">#000000</color>
+    <style name="EggplantTheme" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/ink</item>
+        <item name="android:colorAccent">#EDE9FE</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@color/ink</item>
+    </style>
+</resources>

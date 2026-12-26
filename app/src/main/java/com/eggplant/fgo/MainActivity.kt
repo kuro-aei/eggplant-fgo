@@ -1,0 +1,415 @@
+package com.eggplant.fgo
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.launch
+
+class MainActivity : ComponentActivity() {
+    private val model: EggplantViewModel by viewModels()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            MaterialTheme(colorScheme = amoledColors) {
+                EggplantApp(model)
+            }
+        }
+    }
+}
+
+private val PureBlack = Color(0xFF000000)
+private val Hairline = Color(0xFF22222A)
+private val MutedText = Color(0xFF9A9AA6)
+private val IceLavender = Color(0xFFEDE9FE)
+private val DeepIndigo = Color(0xFF1E1B4B)
+private val DrawerWhite = Color(0xFFFFFFFF)
+private val DrawerButtonBlack = Color(0xFF0A0A0A)
+private val SubpageCard = Color(0xFF101014)
+
+private val amoledColors = darkColorScheme(
+    primary = IceLavender,
+    onPrimary = DeepIndigo,
+    primaryContainer = Color(0xFF262335),
+    onPrimaryContainer = IceLavender,
+    background = PureBlack,
+    onBackground = Color.White,
+    surface = PureBlack,
+    onSurface = Color.White,
+    surfaceContainer = SubpageCard,
+    surfaceContainerHigh = Color(0xFF18181F),
+    onSurfaceVariant = MutedText,
+    outlineVariant = Hairline
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun EggplantApp(model: EggplantViewModel) {
+    val state by model.state.collectAsStateWithLifecycle()
+    val drawer = rememberDrawerState(DrawerValue.Closed)
+    val scope = rememberCoroutineScope()
+    val home = state.page == Page.HOME
+
+    BackHandler(!home && drawer.isClosed) { model.open(Page.HOME) }
+
+    ModalNavigationDrawer(
+        drawerState = drawer,
+        gesturesEnabled = home || drawer.isOpen,
+        drawerContent = {
+            ModalDrawerSheet(
+                drawerContainerColor = DrawerWhite,
+                drawerContentColor = DrawerButtonBlack,
+                drawerShape = RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp),
+                modifier = Modifier.width(290.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 20.dp, vertical = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(bottom = 16.dp)
+                    ) {
+                        Image(
+                            painterResource(R.drawable.aubergine),
+                            contentDescription = null,
+                            modifier = Modifier.size(34.dp)
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            "Eggplant",
+                            color = DrawerButtonBlack,
+                            fontSize = 22.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+
+                    for (page in Page.entries.drop(1)) {
+                        Button(
+                            onClick = {
+                                scope.launch { drawer.close() }
+                                model.open(page)
+                            },
+                            shape = RoundedCornerShape(50),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = DrawerButtonBlack,
+                                contentColor = Color.White
+                            ),
+                            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                page.title,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    ) {
+        Scaffold(
+            containerColor = PureBlack,
+            topBar = {
+                Column(Modifier.background(PureBlack)) {
+                    TopAppBar(
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = PureBlack,
+                            titleContentColor = Color.White,
+                            navigationIconContentColor = Color.White,
+                            actionIconContentColor = Color.White
+                        ),
+                        title = {
+                            Text(
+                                state.page.title,
+                                fontSize = 20.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        },
+                        navigationIcon = {
+                            if (home) {
+                                IconButton(onClick = { scope.launch { drawer.open() } }) {
+                                    Icon(Icons.Default.Menu, contentDescription = "Open menu")
+                                }
+                            } else {
+                                IconButton(onClick = { model.open(Page.HOME) }) {
+                                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                                }
+                            }
+                        },
+                        actions = {
+                            if (home) {
+                                IconButton(onClick = { model.open(Page.ABOUT) }) {
+                                    Icon(Icons.Outlined.Info, contentDescription = "About & Credits")
+                                }
+                            }
+                        }
+                    )
+                    HorizontalDivider(thickness = 1.dp, color = Hairline)
+                }
+            }
+        ) { insets ->
+            key(state.page) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(PureBlack)
+                        .padding(insets),
+                    contentAlignment = Alignment.TopCenter
+                ) {
+                    if (home) {
+                        Column(
+                            Modifier
+                                .widthIn(max = 580.dp)
+                                .fillMaxWidth()
+                                .verticalScroll(rememberScrollState())
+                        ) {
+                            PackRow(
+                                pack = Pack.UI,
+                                title = "UI & Game Data (English)",
+                                subtitle = "Servant info, CEs, menus & missions",
+                                state = state,
+                                onAction = { model.install(Pack.UI) }
+                            )
+                            HorizontalDivider(thickness = 1.dp, color = Hairline)
+                            PackRow(
+                                pack = Pack.STORY,
+                                title = "Story (English)",
+                                subtitle = "Singularities 1–7, Part 1.5, Lostbelts 1–7, OC 1–4, Final Chapter, After-Time, Interludes & Events",
+                                state = state,
+                                onAction = { model.install(Pack.STORY) }
+                            )
+                            HorizontalDivider(thickness = 1.dp, color = Hairline)
+                        }
+                    } else {
+                        Column(
+                            Modifier
+                                .widthIn(max = 580.dp)
+                                .fillMaxWidth()
+                                .verticalScroll(rememberScrollState())
+                                .padding(horizontal = 20.dp, vertical = 18.dp),
+                            verticalArrangement = Arrangement.spacedBy(16.dp)
+                        ) {
+                            when (state.page) {
+                                Page.GUIDE -> Guide()
+                                Page.RESTORE -> Restore(state.busy) { model.prompt(Prompt.ConfirmRestore) }
+                                Page.ABOUT -> About()
+                                Page.HOME -> Unit
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    state.prompt?.let { DialogFor(it, model) }
+}
+
+@Composable
+private fun PackRow(
+    pack: Pack,
+    title: String,
+    subtitle: String,
+    state: ScreenState,
+    onAction: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .animateContentSize()
+            .padding(horizontal = 18.dp, vertical = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    title,
+                    color = Color.White,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Medium,
+                    lineHeight = 22.sp
+                )
+                Text(
+                    subtitle,
+                    color = MutedText,
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp
+                )
+            }
+            Spacer(Modifier.width(14.dp))
+            Button(
+                onClick = onAction,
+                enabled = !state.busy,
+                shape = RoundedCornerShape(50),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = IceLavender,
+                    contentColor = DeepIndigo,
+                    disabledContainerColor = Color(0xFF23222B),
+                    disabledContentColor = MutedText
+                ),
+                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
+                modifier = Modifier.defaultMinSize(minWidth = 88.dp, minHeight = 40.dp)
+            ) {
+                Text(
+                    state.buttonLabel(pack),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+
+        if (state.active == pack) {
+            Text(
+                state.stage,
+                color = IceLavender,
+                fontSize = 12.sp
+            )
+            val value = state.progress
+            if (value == null) {
+                LinearProgressIndicator(
+                    color = IceLavender,
+                    trackColor = Hairline,
+                    modifier = Modifier.fillMaxWidth().height(3.dp)
+                )
+            } else {
+                val animated by animateFloatAsState(value, label = "Install progress")
+                LinearProgressIndicator(
+                    progress = { animated },
+                    color = IceLavender,
+                    trackColor = Hairline,
+                    modifier = Modifier.fillMaxWidth().height(3.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun Panel(body: @Composable ColumnScope.() -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = SubpageCard,
+        border = androidx.compose.foundation.BorderStroke(1.dp, Hairline),
+        modifier = Modifier.fillMaxWidth().animateContentSize()
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            content = body
+        )
+    }
+}
+
+@Composable
+internal fun Detail(text: String) {
+    Text(text, color = MutedText, fontSize = 14.sp, lineHeight = 21.sp)
+}
+
+@Composable
+internal fun Action(text: String, enabled: Boolean, action: () -> Unit) {
+    Button(
+        onClick = action,
+        enabled = enabled,
+        shape = RoundedCornerShape(50),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = IceLavender,
+            contentColor = DeepIndigo
+        ),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp)
+    ) {
+        Text(text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+    }
+}
+
+@Composable
+private fun DialogFor(prompt: Prompt, model: EggplantViewModel) {
+    fun close() = model.prompt(null)
+    when (prompt) {
+        is Prompt.Message -> AlertDialog(
+            containerColor = SubpageCard,
+            onDismissRequest = ::close,
+            title = { Text(prompt.title, color = Color.White) },
+            text = { Text(prompt.text, color = MutedText) },
+            confirmButton = { TextButton(::close) { Text("OK", color = IceLavender) } }
+        )
+        Prompt.ConfirmRestore -> AlertDialog(
+            containerColor = SubpageCard,
+            onDismissRequest = ::close,
+            title = { Text("Restore Original JP?", color = Color.White) },
+            text = {
+                Text(
+                    "Eggplant will close Fate/Grand Order JP and restore your saved original Japanese files.",
+                    color = MutedText
+                )
+            },
+            confirmButton = {
+                TextButton({ model.restoreOriginal() }) { Text("Restore", color = IceLavender) }
+            },
+            dismissButton = {
+                TextButton(::close) { Text("Cancel", color = MutedText) }
+            }
+        )
+        is Prompt.Setup -> AlertDialog(
+            containerColor = SubpageCard,
+            onDismissRequest = ::close,
+            title = { Text("Set up Shizuku", color = Color.White) },
+            text = {
+                Text(
+                    if (prompt.authorize) "Allow Eggplant in Shizuku so it can install translations without root."
+                    else "Install and start Shizuku to install translations without root.",
+                    color = MutedText
+                )
+            },
+            confirmButton = {
+                TextButton({
+                    if (prompt.authorize) model.authorize(prompt.action) else model.open(Page.GUIDE)
+                }) {
+                    Text(
+                        if (prompt.authorize) "Authorize Shizuku" else "Open How to Use",
+                        color = IceLavender
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(::close) { Text("Cancel", color = MutedText) }
+            }
+        )
+    }
+}
