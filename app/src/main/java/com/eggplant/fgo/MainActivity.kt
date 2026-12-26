@@ -29,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -80,6 +81,7 @@ private fun EggplantApp(model: EggplantViewModel) {
     val state by model.state.collectAsStateWithLifecycle()
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
+    val uriHandler = LocalUriHandler.current
     val home = state.page == Page.HOME
 
     var pendingStorageAction by remember { mutableStateOf<PendingAction?>(null) }
@@ -150,6 +152,29 @@ private fun EggplantApp(model: EggplantViewModel) {
                                 modifier = Modifier.fillMaxWidth()
                             )
                         }
+                    }
+
+                    Button(
+                        onClick = {
+                            scope.launch { drawer.close() }
+                            if (runCatching { uriHandler.openUri(DONATE_URL) }.isFailure) {
+                                model.prompt(Prompt.Message("Donate", "Open ko-fi.com/eggplantfgo in your browser."))
+                            }
+                        },
+                        shape = RoundedCornerShape(50),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = DrawerButtonBlack,
+                            contentColor = Color.White
+                        ),
+                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            "Donate",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
                 }
             }

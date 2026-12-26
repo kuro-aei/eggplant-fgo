@@ -22,6 +22,9 @@
 ## Contributing Translations
 Want to fix a typo, improve a line, or help add a new language? See [CONTRIBUTING.md](CONTRIBUTING.md). All submissions are reviewed and require maintainer approval before merging.
 
+## Support
+Eggplant is free forever. Optional donations on [Ko-fi](https://ko-fi.com/eggplantfgo) help cover translation costs for new chapters and languages.
+
 ## Build from Source
 ```sh
 ./gradlew testDebugUnitTest assembleDebug assembleRelease lintDebug
