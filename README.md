@@ -7,8 +7,7 @@
 - **Modular 1-Tap Packs:**
   - **UI & Game Data (English):** Servants, Skills, Noble Phantasms, Craft Essences, Command Codes, Menus, Missions & Da Vinci Shop.
   - **Story (English):** Singularities 1–7, Part 1.5, Lostbelts 1–7, Ordeal Call 1–4, Final Chapter, After-Time, Interludes & Events.
-- **Update-Safe Patching:** Verifies every bundle's `(size, crc32)` against your phone's live game index before installing and updates `AssetStorage` in-place — zero extra game downloads and no cache corruption when FGO updates.
-- **1-Tap Restore:** Automatically backs up original files before first install so you can revert to stock Japanese anytime.
+- **1-Tap Reset:** Automatically backs up original files before first install so you can revert to stock Japanese anytime.
 
 ## Installation
 1. Download the latest APK from [Releases](https://github.com/kuro-aei/eggplant-fgo/releases) and install it.
