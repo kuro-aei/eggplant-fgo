@@ -33,23 +33,21 @@ class EggplantScreenTest {
     }
 
     @Test fun topRightInfoOpensAboutAndDrawerOpensGuide() {
-        // Top-right ⓘ button opens About & Credits directly
         compose.onNodeWithContentDescription("About & Credits").performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("Quick Navigation").assertIsDisplayed()
+        compose.onNodeWithText("Navigation").assertIsDisplayed()
         compose.onNodeWithContentDescription("Back").performClick()
         compose.waitForIdle()
 
-        // ☰ drawer opens white menu with How to Use, Restore Original JP, About & Credits
         compose.onNodeWithContentDescription("Open menu").performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("Restore Original JP").assertIsDisplayed()
+        compose.onNodeWithText("Reset to Original").assertIsDisplayed()
         compose.onNodeWithText("How to Use").performClick()
         compose.waitForIdle()
         compose.waitUntil(5000) {
-            compose.onAllNodesWithText("Show device tips").fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodesWithText("Device tips").fetchSemanticsNodes().isNotEmpty()
         }
-        compose.onNodeWithText("Show device tips").performScrollTo().performClick()
+        compose.onNodeWithText("Device tips").performScrollTo().performClick()
         compose.onNodeWithText("Samsung · Keep Shizuku out of Sleeping apps.")
             .performScrollTo().assertIsDisplayed()
         compose.onNodeWithContentDescription("Back").performClick()

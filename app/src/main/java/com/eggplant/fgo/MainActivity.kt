@@ -1,10 +1,13 @@
 package com.eggplant.fgo
 
+import android.Manifest
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
@@ -12,6 +15,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -22,7 +26,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -76,6 +82,16 @@ private fun EggplantApp(model: EggplantViewModel) {
     val scope = rememberCoroutineScope()
     val home = state.page == Page.HOME
 
+    var pendingStorageAction by remember { mutableStateOf<PendingAction?>(null) }
+    val storageLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        pendingStorageAction?.let { action ->
+            pendingStorageAction = null
+            model.onStoragePermissionResult(action, granted)
+        }
+    }
+
     BackHandler(!home && drawer.isClosed) { model.open(Page.HOME) }
 
     ModalNavigationDrawer(
@@ -99,11 +115,12 @@ private fun EggplantApp(model: EggplantViewModel) {
                         modifier = Modifier.padding(bottom = 16.dp)
                     ) {
                         Image(
-                            painterResource(R.drawable.aubergine),
+                            painterResource(R.drawable.mashu_icon),
                             contentDescription = null,
-                            modifier = Modifier.size(34.dp)
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.size(38.dp).clip(CircleShape)
                         )
-                        Spacer(Modifier.width(10.dp))
+                        Spacer(Modifier.width(12.dp))
                         Text(
                             "Eggplant",
                             color = DrawerButtonBlack,
@@ -233,7 +250,17 @@ private fun EggplantApp(model: EggplantViewModel) {
         }
     }
 
-    state.prompt?.let { DialogFor(it, model) }
+    state.prompt?.let {
+        DialogFor(
+            prompt = it,
+            model = model,
+            onRequestStorage = { action ->
+                model.prompt(null)
+                pendingStorageAction = action
+                storageLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+            }
+        )
+    }
 }
 
 @Composable
@@ -359,7 +386,11 @@ internal fun Action(text: String, enabled: Boolean, action: () -> Unit) {
 }
 
 @Composable
-private fun DialogFor(prompt: Prompt, model: EggplantViewModel) {
+private fun DialogFor(
+    prompt: Prompt,
+    model: EggplantViewModel,
+    onRequestStorage: (PendingAction) -> Unit
+) {
     fun close() = model.prompt(null)
     when (prompt) {
         is Prompt.Message -> AlertDialog(
@@ -372,15 +403,32 @@ private fun DialogFor(prompt: Prompt, model: EggplantViewModel) {
         Prompt.ConfirmRestore -> AlertDialog(
             containerColor = SubpageCard,
             onDismissRequest = ::close,
-            title = { Text("Restore Original JP?", color = Color.White) },
+            title = { Text("Reset to Original?", color = Color.White) },
             text = {
                 Text(
-                    "Eggplant will close Fate/Grand Order JP and restore your saved original Japanese files.",
+                    "Eggplant will close Fate/Grand Order and put back your original Japanese files.",
                     color = MutedText
                 )
             },
             confirmButton = {
-                TextButton({ model.restoreOriginal() }) { Text("Restore", color = IceLavender) }
+                TextButton({ model.restoreOriginal() }) { Text("Reset", color = IceLavender) }
+            },
+            dismissButton = {
+                TextButton(::close) { Text("Cancel", color = MutedText) }
+            }
+        )
+        is Prompt.StoragePermission -> AlertDialog(
+            containerColor = SubpageCard,
+            onDismissRequest = ::close,
+            title = { Text("Storage access needed", color = Color.White) },
+            text = {
+                Text(
+                    "Allow storage access so Eggplant can copy translation files into Fate/Grand Order.",
+                    color = MutedText
+                )
+            },
+            confirmButton = {
+                TextButton({ onRequestStorage(prompt.action) }) { Text("Allow", color = IceLavender) }
             },
             dismissButton = {
                 TextButton(::close) { Text("Cancel", color = MutedText) }

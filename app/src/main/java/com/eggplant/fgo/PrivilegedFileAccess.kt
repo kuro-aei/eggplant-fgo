@@ -1,11 +1,15 @@
 package com.eggplant.fgo
 
+import android.Manifest
 import android.content.ComponentName
 import android.content.Context
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.IBinder
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
 import rikka.shizuku.Shizuku
@@ -142,12 +146,95 @@ internal class RootFileAccess : PrivilegedFileAccess {
     override fun close() = Unit
 }
 
+// Direct external storage access for Android 8-10 (no Shizuku or root needed).
+internal class DirectFileAccess : PrivilegedFileAccess {
+    private fun copyChecked(src: File, dst: File) {
+        require(src.isFile && src.length() in 1..128L * 1024 * 1024)
+        dst.parentFile?.let { check(it.isDirectory || it.mkdirs()) }
+        check(!Files.isSymbolicLink(src.toPath()) && !Files.isSymbolicLink(dst.toPath()))
+        src.inputStream().buffered().use { input ->
+            dst.outputStream().buffered().use { output -> input.copyTo(output, 65536) }
+        }
+        check(dst.length() == src.length())
+    }
+
+    override fun capture(stage: File): Boolean = runCatching {
+        originals.forEachIndexed { i, rel -> copyChecked(File(GAME_FILES, rel), stage.slot(i)) }
+        true
+    }.getOrDefault(false)
+
+    override fun restoreSnapshot(stage: File, digests: String): Boolean = runCatching {
+        check(stage.digests() == digests)
+        val hashes = digests.split(',')
+        originals.forEachIndexed { i, rel ->
+            val dst = File(GAME_FILES, rel)
+            val tmp = File(dst.parentFile, ".eggplant-restore")
+            try {
+                copyChecked(stage.slot(i), tmp)
+                check(tmp.sha256() == hashes[i])
+                Files.move(tmp.toPath(), dst.toPath(), ATOMIC_MOVE)
+            } finally {
+                tmp.delete()
+            }
+        }
+        true
+    }.getOrDefault(false)
+
+    override fun copyFromGame(relativePath: String, stage: File, stageName: String): Boolean = runCatching {
+        require(isAllowedGamePath(relativePath) && isSafeStageName(stageName))
+        copyChecked(File(GAME_FILES, relativePath), File(stage, stageName))
+        true
+    }.getOrDefault(false)
+
+    override fun applyStage(stage: File, entries: List<StagedInstallEntry>): Boolean = runCatching {
+        require(entries.isNotEmpty())
+        for (e in entries) {
+            require(isSafeStageName(e.stageName) && isAllowedGamePath(e.relativeGamePath))
+            val dst = File(GAME_FILES, e.relativeGamePath)
+            dst.parentFile?.let { check(it.isDirectory || it.mkdirs()) }
+            val tmp = File(dst.parentFile, ".eggplant-apply-${e.stageName}")
+            try {
+                copyChecked(File(stage, e.stageName), tmp)
+                check(tmp.sha256() == e.sha256)
+                Files.move(tmp.toPath(), dst.toPath(), ATOMIC_MOVE)
+            } finally {
+                tmp.delete()
+            }
+        }
+        true
+    }.getOrDefault(false)
+
+    override fun deleteGameFiles(relativePaths: List<String>): Boolean = runCatching {
+        for (rel in relativePaths) {
+            require(isDeletableStoryPath(rel))
+            val target = File(GAME_FILES, rel)
+            if (target.exists() && !Files.isSymbolicLink(target.toPath())) target.delete()
+        }
+        true
+    }.getOrDefault(false)
+
+    override fun close() = Unit
+}
+
+internal fun isLegacyStorageDevice(): Boolean = Build.VERSION.SDK_INT <= Build.VERSION_CODES.Q
+
+internal fun hasLegacyStoragePermission(context: Context): Boolean =
+    isLegacyStorageDevice() &&
+        context.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) ==
+        PackageManager.PERMISSION_GRANTED
+
+internal fun needsLegacyStoragePermission(context: Context): Boolean =
+    isLegacyStorageDevice() && !hasLegacyStoragePermission(context)
+
 internal fun needsPermission() = runCatching {
     Shizuku.pingBinder() && !Shizuku.isPreV11() &&
         Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED
 }.getOrDefault(false)
 
 internal suspend fun accessForBackup(context: Context): PrivilegedFileAccess? {
+    if (hasLegacyStoragePermission(context)) {
+        return DirectFileAccess()
+    }
     try {
         if (Shizuku.pingBinder() && !Shizuku.isPreV11() &&
             Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED) {

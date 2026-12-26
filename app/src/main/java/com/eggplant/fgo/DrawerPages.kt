@@ -1,5 +1,7 @@
 package com.eggplant.fgo
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
@@ -10,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 @Composable
@@ -24,38 +27,57 @@ internal fun Guide() {
     var linkFailed by rememberSaveable { mutableStateOf(false) }
 
     Panel {
-        Heading("Shizuku Setup (No Root)")
-        Detail("1. Install Shizuku on your phone.")
-        TextButton({
-            linkFailed = runCatching { uri.openUri("https://shizuku.rikka.app/download/") }.isFailure
-        }) { Text("Get Shizuku") }
-        if (linkFailed) Detail("Open shizuku.rikka.app/download in your browser.")
-        Detail("2. Enable Wireless Debugging in Developer Options, then pair and start Shizuku.")
-        Detail("3. Return to Eggplant, tap Install on UI or Story, and allow Shizuku access when prompted.")
-        TextButton({ showTips = !showTips }) {
-            Text(if (showTips) "Hide device tips" else "Show device tips")
+        Heading("Shizuku Setup (Rootless Devices — Android 11+)")
+        Detail("Android 11+ blocks apps from editing game folders, so you need Shizuku if your phone isn't rooted.")
+        Detail(
+            "1. Install Shizuku.\n" +
+                "2. Open Settings → About phone and tap Build number 7 times to unlock Developer options.\n" +
+                "3. Go to Settings → Developer options and turn on Wireless debugging (needs Wi-Fi).\n" +
+                "4. Open Shizuku, tap Pairing, then tap Pair device with pairing code in Wireless debugging and enter the 6-digit code.\n" +
+                "5. Go back to Shizuku and tap Start.\n" +
+                "6. Open Eggplant, tap Install, and allow Shizuku when asked."
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton({
+                linkFailed = runCatching { uri.openUri("https://shizuku.rikka.app/download/") }.isFailure
+            }) { Text("Get Shizuku") }
+            TextButton({
+                linkFailed = runCatching { uri.openUri("https://shizuku.rikka.app/guide/setup/") }.isFailure
+            }) { Text("Setup Guide") }
+            TextButton({ showTips = !showTips }) {
+                Text(if (showTips) "Hide tips" else "Device tips")
+            }
         }
+        if (linkFailed) Detail("Open shizuku.rikka.app in your browser.")
         if (showTips) {
             Detail("Samsung · Keep Shizuku out of Sleeping apps.")
-            Detail("Xiaomi / HyperOS · Allow background activity and enable USB debugging (Security settings).")
-            Detail("OnePlus · Turn off Permission monitoring in Developer Options.")
+            Detail("Xiaomi / HyperOS · Allow background activity and turn on USB debugging (Security settings).")
+            Detail("OnePlus · Turn off Permission monitoring in Developer options.")
         }
     }
 
     Panel {
-        Heading("After FGO Game Updates")
-        Detail("Open Fate/Grand Order to finish downloading any game update, close the game, then tap Update in Eggplant.")
-        Detail("Eggplant automatically backs up your original files before the first install and safely skips any bundle waiting for a patch update.")
+        Heading("Rooted Devices & Android 8–10")
+        Detail("• Rooted: No Shizuku needed. Tap Install and grant root when asked.\n• Android 8–10: No Shizuku needed. Tap Install and allow storage access.")
+    }
+
+    Panel {
+        Heading("Game Updates")
+        Detail(
+            "1. Open Fate/Grand Order and let the game download finish.\n" +
+                "2. Close Fate/Grand Order.\n" +
+                "3. Open Eggplant and tap Install."
+        )
     }
 }
 
 @Composable
 internal fun Restore(busy: Boolean, restore: () -> Unit) {
     Panel {
-        Heading("Restore Original JP")
-        Detail("Restores your automatically backed-up Japanese files and removes patched story bundles. Keep Fate/Grand Order closed until it finishes.")
-        Detail("If the game has updated since your backup, use Clear Cache on the FGO title screen to redownload stock files.")
-        Action("Restore Original JP", !busy, restore)
+        Heading("Reset to Original")
+        Detail("Close Fate/Grand Order, then tap Reset to Original.")
+        Detail("If this doesn't work (for example, after a game update), just use Clear Cache on the FGO title screen to redownload the original files.")
+        Action("Reset to Original", !busy, restore)
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
     }
 }
@@ -63,19 +85,27 @@ internal fun Restore(busy: Boolean, restore: () -> Unit) {
 @Composable
 internal fun About() {
     Panel {
-        Heading("Quick Navigation")
-        Detail("• Tap Install next to UI & Game Data or Story on the home screen to apply English patches.\n• Open the ☰ menu for Shizuku setup instructions or to restore original Japanese files.")
+        Heading("Navigation")
+        Detail("Tap Install next to UI & Game Data (English) or Story (English) on the main screen. Use the ☰ menu for setup steps or to Reset to Original.")
+    }
+
+    Panel {
+        Heading("Translations")
+        Detail("• Official EN: Singularities 1–7, Part 1.5, Lostbelts 1–7, OC 1–3, Interludes, Events, Servants, and menus.")
+        Detail("• AI Translation: Ordeal Call 4, Final Chapter, After-Time (using Opus 5.6).")
+    }
+
+    Panel {
+        Heading("Credits")
+        Detail(
+            "• Atlas Academy (game data & NA scripts)\n" +
+                "• chaldea-data (Servant, skill, and CE names)\n" +
+                "• Shizuku (rootless file access)"
+        )
     }
 
     Panel {
         Heading("Disclaimer")
-        Detail("Eggplant is a free, unofficial, non-commercial fan translation tool. It is not affiliated with, endorsed by, or associated with TYPE-MOON, Aniplex, or Lasengle. Fate/Grand Order and all related names, characters, and assets are the property of their respective copyright holders.")
-    }
-
-    Panel {
-        Heading("Translations & Credits")
-        Detail("Uses official English game text where available and glossary-assisted English translations for Japanese-only chapters.")
-        Detail("Credits: Atlas Academy, chaldea-data (MIT), Shizuku, BouncyCastle, and Apache Commons Compress.")
-        Detail("Licenses: App code (MIT) · Fan translation text (CC BY-NC-SA 4.0)")
+        Detail("Eggplant is an unofficial, free fan project. Not affiliated with TYPE-MOON, Aniplex, or Lasengle. All Fate/Grand Order assets belong to their respective owners.")
     }
 }

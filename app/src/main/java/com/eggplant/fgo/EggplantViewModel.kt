@@ -21,7 +21,7 @@ private val fileOperation = Mutex()
 enum class Page(val title: String) {
     HOME("Eggplant"),
     GUIDE("How to Use"),
-    RESTORE("Restore Original JP"),
+    RESTORE("Reset to Original"),
     ABOUT("About & Credits")
 }
 
@@ -33,6 +33,7 @@ sealed interface PendingAction {
 sealed interface Prompt {
     data class Message(val title: String, val text: String) : Prompt
     data object ConfirmRestore : Prompt
+    data class StoragePermission(val action: PendingAction) : Prompt
     data class Setup(val action: PendingAction, val authorize: Boolean) : Prompt
 }
 
@@ -64,10 +65,7 @@ class EggplantViewModel(private val app: Application) : AndroidViewModel(app) {
             awaitingPermission?.let { action ->
                 awaitingPermission = null
                 if (grant == PackageManager.PERMISSION_GRANTED) {
-                    when (action) {
-                        is PendingAction.Install -> install(action.pack)
-                        PendingAction.Restore -> restoreOriginal()
-                    }
+                    resumeAction(action)
                 } else {
                     message("Permission needed", "Allow Eggplant in Shizuku, then try again.")
                 }
@@ -93,6 +91,18 @@ class EggplantViewModel(private val app: Application) : AndroidViewModel(app) {
     fun open(page: Page) = mutable.update { it.copy(page = page, prompt = null) }
     fun prompt(value: Prompt?) = mutable.update { it.copy(prompt = value) }
     private fun message(title: String, text: String) = prompt(Prompt.Message(title, text))
+
+    fun resumeAction(action: PendingAction) {
+        when (action) {
+            is PendingAction.Install -> install(action.pack)
+            PendingAction.Restore -> restoreOriginal()
+        }
+    }
+
+    fun onStoragePermissionResult(action: PendingAction, granted: Boolean) {
+        if (granted) resumeAction(action)
+        else message("Permission needed", "Allow storage access so Eggplant can copy files into Fate/Grand Order.")
+    }
 
     private fun revision(): String {
         val info = try {
@@ -134,6 +144,9 @@ class EggplantViewModel(private val app: Application) : AndroidViewModel(app) {
     fun install(pack: Pack) = work(pack) {
         val rev = revision()
         val cache = requireCacheDir()
+        if (needsLegacyStoragePermission(app)) {
+            return@work Prompt.StoragePermission(PendingAction.Install(pack))
+        }
         val access = accessForBackup(app)
             ?: return@work Prompt.Setup(PendingAction.Install(pack), needsPermission())
 
@@ -175,11 +188,14 @@ class EggplantViewModel(private val app: Application) : AndroidViewModel(app) {
         val store = SnapshotStore(app.filesDir, cache)
         store.preflight(restore = true, revision = rev)?.let { return@work Prompt.Message("Eggplant", it) }
 
+        if (needsLegacyStoragePermission(app)) {
+            return@work Prompt.StoragePermission(PendingAction.Restore)
+        }
         val access = accessForBackup(app)
             ?: return@work Prompt.Setup(PendingAction.Restore, needsPermission())
 
         access.use { bridge ->
-            mutable.update { it.copy(stage = "Restoring original files…", progress = null) }
+            mutable.update { it.copy(stage = "Resetting files…", progress = null) }
             val result = store.run(restore = true, revision = rev, access = bridge)
             val storyBins = storage.installedStoryBins().toList()
             if (storyBins.isNotEmpty()) {
