@@ -1,12 +1,12 @@
 {
   "uiPack": {
     "version": "3.6",
-    "url": "https://github.com/kuro-aei/eggplant-fgo/releases/download/ui-en-v3.6/eggplant-ui-en-v3.6.zip",
+    "url": "https://github.com/kuro-aei/eggplant-fgo/releases/download/ui-en-v3.6/ui-en.zip",
     "sha256": "857726d9449c0c86c0e7ebefbf697cc421e2847ca761930a1d867b295e7126f8"
   },
   "storyPack": {
     "version": "1.0",
-    "url": "https://github.com/kuro-aei/eggplant-fgo/releases/download/story-en-v1.0/eggplant-story-en-v1.0.zip",
+    "url": "https://github.com/kuro-aei/eggplant-fgo/releases/download/story-en-v1.0/story-en.zip",
     "sha256": "1cf20f41926620aa3525df26d02a3441450bacf5664573118e7fba22fccfb4a7"
   }
 }
