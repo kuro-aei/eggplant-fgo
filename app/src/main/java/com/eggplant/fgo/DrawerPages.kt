@@ -84,9 +84,6 @@ internal fun Restore(busy: Boolean, restore: () -> Unit) {
 
 @Composable
 internal fun About() {
-    val uri = LocalUriHandler.current
-    var linkFailed by rememberSaveable { mutableStateOf(false) }
-
     Panel {
         Heading("Navigation")
         Detail("Tap Install next to UI & Game data or Story on the main screen. Use the ☰ menu for setup steps or to Reset to Original.")
@@ -106,15 +103,6 @@ internal fun About() {
                 "• chaldea-data (Servant, skill, and CE names)\n" +
                 "• Shizuku (rootless file access)"
         )
-    }
-
-    Panel {
-        Heading("Support")
-        Detail("If you'd like to help cover hosting and translation costs:")
-        TextButton({
-            linkFailed = runCatching { uri.openUri("https://ko-fi.com/eggplantfgo") }.isFailure
-        }) { Text("Donate") }
-        if (linkFailed) Detail("Open ko-fi.com/eggplantfgo in your browser.")
     }
 
     Panel {
