@@ -13,6 +13,7 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -21,6 +22,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -211,6 +213,12 @@ private fun EggplantApp(model: EggplantViewModel) {
                         },
                         actions = {
                             if (home) {
+                                IconButton(
+                                    onClick = { model.refreshManifest(showError = true) },
+                                    enabled = !state.refreshing && !state.busy
+                                ) {
+                                    Icon(Icons.Default.Refresh, contentDescription = "Refresh languages")
+                                }
                                 IconButton(onClick = { model.open(Page.ABOUT) }) {
                                     Icon(Icons.Outlined.Info, contentDescription = "About & Credits")
                                 }
@@ -230,28 +238,105 @@ private fun EggplantApp(model: EggplantViewModel) {
                     contentAlignment = Alignment.TopCenter
                 ) {
                     if (home) {
+                        val lang = state.selectedLang
+                        val langSuffix = lang?.let { " (${it.label})" }.orEmpty()
+                        val uiTitle = when (lang?.code) {
+                            "fr" -> "UI & données du jeu$langSuffix"
+                            "es" -> "UI y datos del juego$langSuffix"
+                            else -> "UI & Game data$langSuffix"
+                        }
+                        val storyTitle = when (lang?.code) {
+                            "fr" -> "Histoire$langSuffix"
+                            "es" -> "Historia$langSuffix"
+                            else -> "Story$langSuffix"
+                        }
+                        val storySubtitle = when {
+                            lang == null -> "Loading available languages…"
+                            !lang.hasStory -> "Not available for ${lang.label} yet"
+                            lang.code == "fr" -> "Singularités 1–7, Partie 1.5, Lostbelts 1–7, OC 1–4, Chapitre Final, After-Time, Interludes & Événements"
+                            lang.code == "es" -> "Singularidades 1–7, Parte 1.5, Lostbelts 1–7, OC 1–4, Capítulo Final, After-Time, Interludios y Eventos"
+                            else -> "Singularities 1–7, Part 1.5, Lostbelts 1–7, OC 1–4, Final Chapter, After-Time, Interludes & Events"
+                        }
+                        val uiSubtitle = when {
+                            lang == null -> if (state.offline) "Offline · pull or tap refresh when connected" else "Loading available languages…"
+                            lang.code == "fr" -> "Infos Servants, CEs, missions, menus, etc."
+                            lang.code == "es" -> "Info de Servants, CEs, misiones, menús, etc."
+                            else -> "Servant info, CEs, missions, menus, etc."
+                        }
                         Column(
                             Modifier
                                 .widthIn(max = 580.dp)
                                 .fillMaxWidth()
                                 .verticalScroll(rememberScrollState())
                         ) {
+                            if (state.languages.size > 1) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState())
+                                        .padding(horizontal = 18.dp, vertical = 12.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    for (entry in state.languages) {
+                                        val selected = entry.code == lang?.code
+                                        FilterChip(
+                                            selected = selected,
+                                            enabled = !state.busy,
+                                            onClick = { model.selectLanguage(entry.code) },
+                                            label = { Text(entry.label, fontSize = 13.sp, fontWeight = FontWeight.Medium) },
+                                            colors = FilterChipDefaults.filterChipColors(
+                                                containerColor = SubpageCard,
+                                                labelColor = MutedText,
+                                                selectedContainerColor = IceLavender,
+                                                selectedLabelColor = DeepIndigo
+                                            ),
+                                            border = FilterChipDefaults.filterChipBorder(
+                                                enabled = !state.busy,
+                                                selected = selected,
+                                                borderColor = Hairline,
+                                                selectedBorderColor = IceLavender
+                                            )
+                                        )
+                                    }
+                                }
+                                HorizontalDivider(thickness = 1.dp, color = Hairline)
+                            }
+                            if (state.offline && state.manifest != null) {
+                                Text(
+                                    "Offline · showing saved language list",
+                                    color = MutedText,
+                                    fontSize = 12.sp,
+                                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp)
+                                )
+                                HorizontalDivider(thickness = 1.dp, color = Hairline)
+                            }
                             PackRow(
                                 pack = Pack.UI,
-                                title = "UI & Game Data (English)",
-                                subtitle = "Servant info, CEs, menus & missions",
+                                title = uiTitle,
+                                subtitle = uiSubtitle,
                                 state = state,
                                 onAction = { model.install(Pack.UI) }
                             )
                             HorizontalDivider(thickness = 1.dp, color = Hairline)
-                            PackRow(
-                                pack = Pack.STORY,
-                                title = "Story (English)",
-                                subtitle = "Singularities 1–7, Part 1.5, Lostbelts 1–7, OC 1–4, Final Chapter, After-Time, Interludes & Events",
-                                state = state,
-                                onAction = { model.install(Pack.STORY) }
-                            )
-                            HorizontalDivider(thickness = 1.dp, color = Hairline)
+                            if (lang == null || lang.hasStory) {
+                                PackRow(
+                                    pack = Pack.STORY,
+                                    title = storyTitle,
+                                    subtitle = storySubtitle,
+                                    state = state,
+                                    onAction = { model.install(Pack.STORY) }
+                                )
+                                HorizontalDivider(thickness = 1.dp, color = Hairline)
+                            } else {
+                                PackRow(
+                                    pack = Pack.STORY,
+                                    title = storyTitle,
+                                    subtitle = storySubtitle,
+                                    state = state,
+                                    onAction = {}
+                                )
+                                HorizontalDivider(thickness = 1.dp, color = Hairline)
+                            }
                         }
                     } else {
                         Column(
@@ -328,7 +413,7 @@ private fun PackRow(
             Spacer(Modifier.width(14.dp))
             Button(
                 onClick = onAction,
-                enabled = !state.busy,
+                enabled = state.buttonEnabled(pack),
                 shape = RoundedCornerShape(50),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = IceLavender,

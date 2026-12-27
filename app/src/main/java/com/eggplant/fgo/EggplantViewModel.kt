@@ -39,17 +39,42 @@ sealed interface Prompt {
 
 data class ScreenState(
     val page: Page = Page.HOME,
-    val releases: PackManifest? = null,
-    val saved: Map<Pack, String> = emptyMap(),
+    val manifest: PackManifest? = null,
+    val selectedLangCode: String? = null,
+    val installed: InstalledState = InstalledState(),
+    val offline: Boolean = false,
+    val refreshing: Boolean = false,
     val busy: Boolean = false,
     val active: Pack? = null,
     val stage: String = "",
     val progress: Float? = null,
     val prompt: Prompt? = null
 ) {
+    val languages: List<LanguageEntry>
+        get() = manifest?.languages.orEmpty()
+
+    val selectedLang: LanguageEntry?
+        get() = manifest?.resolveLanguage(selectedLangCode)
+
+    val isSwitchingLanguage: Boolean
+        get() {
+            val sel = selectedLang?.code ?: return false
+            return installed.hasAny && installed.langCode != sel
+        }
+
     fun buttonLabel(pack: Pack): String {
-        val local = saved[pack] ?: return "Install"
-        return if (releases?.get(pack)?.newerThan(local) == true) "Update" else "Reinstall"
+        val lang = selectedLang ?: return "Install"
+        if (pack == Pack.STORY && !lang.hasStory) return "Unavailable"
+        val release = lang.toRelease(pack) ?: return "Unavailable"
+        if (installed.hasAny && installed.langCode != lang.code) return "Switch"
+        val localVersion = installed.versionFor(pack) ?: return "Install"
+        return if (release.newerThan(localVersion)) "Update" else "Reinstall"
+    }
+
+    fun buttonEnabled(pack: Pack): Boolean {
+        if (busy) return false
+        val lang = selectedLang ?: return false
+        return pack == Pack.UI || lang.hasStory
     }
 }
 
@@ -75,12 +100,20 @@ class EggplantViewModel(private val app: Application) : AndroidViewModel(app) {
 
     init {
         Shizuku.addRequestPermissionResultListener(permissions)
-        viewModelScope.launch(Dispatchers.IO) {
-            val local = runCatching { storage.saved() }.getOrDefault(emptyMap())
-            mutable.update { if (it.busy || it.saved.isNotEmpty()) it else it.copy(saved = local) }
-            val latest = runCatching { repository.fetch() }.getOrNull()
-            mutable.update { it.copy(releases = it.releases ?: latest) }
+        val installed = storage.installedState()
+        val savedCode = storage.selectedLangCode()
+        val cachedManifest = storage.cachedManifestJson()?.let { raw ->
+            runCatching { repository.parse(raw) }.getOrNull()
         }
+        val initialSelected = cachedManifest?.resolveLanguage(savedCode)?.code ?: savedCode
+        mutable.update {
+            it.copy(
+                manifest = cachedManifest,
+                selectedLangCode = initialSelected,
+                installed = installed
+            )
+        }
+        refreshManifest(showError = false)
     }
 
     override fun onCleared() {
@@ -91,6 +124,48 @@ class EggplantViewModel(private val app: Application) : AndroidViewModel(app) {
     fun open(page: Page) = mutable.update { it.copy(page = page, prompt = null) }
     fun prompt(value: Prompt?) = mutable.update { it.copy(prompt = value) }
     private fun message(title: String, text: String) = prompt(Prompt.Message(title, text))
+
+    fun selectLanguage(code: String) {
+        val manifest = state.value.manifest ?: return
+        val resolved = manifest.resolveLanguage(code) ?: return
+        storage.saveSelectedLangCode(resolved.code)
+        mutable.update { it.copy(selectedLangCode = resolved.code) }
+    }
+
+    fun refreshManifest(showError: Boolean = true) {
+        if (state.value.refreshing) return
+        mutable.update { it.copy(refreshing = true) }
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val (fresh, raw) = repository.fetchWithRaw()
+                storage.saveCachedManifestJson(raw)
+                val preferred = storage.selectedLangCode()
+                val resolved = fresh.resolveLanguage(preferred)
+                if (resolved != null && resolved.code != preferred) {
+                    storage.saveSelectedLangCode(resolved.code)
+                }
+                mutable.update {
+                    it.copy(
+                        manifest = fresh,
+                        selectedLangCode = resolved?.code,
+                        offline = false,
+                        refreshing = false
+                    )
+                }
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                mutable.update { it.copy(offline = true, refreshing = false) }
+                if (showError) {
+                    message(
+                        "Couldn’t refresh",
+                        if (state.value.manifest != null) "Showing the last saved language list. Check your internet connection."
+                        else "Check your internet connection and try again."
+                    )
+                }
+            }
+        }
+    }
 
     fun resumeAction(action: PendingAction) {
         when (action) {
@@ -151,23 +226,64 @@ class EggplantViewModel(private val app: Application) : AndroidViewModel(app) {
             ?: return@work Prompt.Setup(PendingAction.Install(pack), needsPermission())
 
         access.use { bridge ->
-            val latest = repository.fetch()
-            mutable.update { it.copy(releases = latest) }
-            val release = latest[pack]
-
-            val zipFile = storage.downloadAndVerify(pack, release) { label, value ->
-                mutable.update { it.copy(stage = label, progress = value) }
+            val (latest, raw) = repository.fetchWithRaw()
+            storage.saveCachedManifestJson(raw)
+            val targetLang = latest.resolveLanguage(state.value.selectedLangCode ?: storage.selectedLangCode())
+                ?: throw UserError("No languages are available in the manifest.")
+            storage.saveSelectedLangCode(targetLang.code)
+            mutable.update {
+                it.copy(manifest = latest, selectedLangCode = targetLang.code, offline = false)
             }
 
-            mutable.update { it.copy(stage = "Backing up originals…", progress = null) }
-            SnapshotStore(app.filesDir, cache).ensureBackup(rev, bridge)
+            val release = targetLang.toRelease(pack)
+                ?: throw UserError("${pack.label} is not available for ${targetLang.label} yet.")
+
+            val currentInstalled = storage.installedState()
+            val switching = currentInstalled.hasAny && currentInstalled.langCode != targetLang.code
+            val localVersion = if (!switching) currentInstalled.versionFor(pack) else null
+            val isUpdate = localVersion != null && release.newerThan(localVersion)
+
+            // Download & verify before touching any game files or installed state.
+            val downloadLabel = when {
+                switching -> "Downloading ${targetLang.label}…"
+                isUpdate -> "Updating ${targetLang.label} ${pack.label}…"
+                else -> "Downloading…"
+            }
+            val zipFile = storage.downloadAndVerify(targetLang.code, pack, release) { label, value ->
+                val shown = if (label.startsWith("Downloading")) downloadLabel else label
+                mutable.update { it.copy(stage = shown, progress = value) }
+            }
+
+            val store = SnapshotStore(app.filesDir, cache)
+            if (switching) {
+                // Cleanly reset previously patched UI & Story files so no mixed-language leftovers remain.
+                mutable.update { it.copy(stage = "Clearing previous language…", progress = null) }
+                store.preflight(restore = true, revision = rev)?.let {
+                    throw UserError("Couldn’t clear the previous language before switching: $it")
+                }
+                store.run(restore = true, revision = rev, access = bridge)
+                val oldStoryBins = storage.installedStoryBins().toList()
+                if (oldStoryBins.isNotEmpty()) {
+                    bridge.deleteGameFiles(oldStoryBins)
+                }
+            } else {
+                mutable.update { it.copy(stage = "Backing up originals…", progress = null) }
+                store.ensureBackup(rev, bridge)
+            }
 
             val outcome = PatchInstaller(cache).installZip(pack, zipFile, bridge) { label, value ->
                 mutable.update { it.copy(stage = label, progress = value) }
             }
 
-            storage.markInstalled(pack, release.version, zipFile, outcome.installedStoryBins)
-            mutable.update { it.copy(saved = it.saved + (pack to release.version)) }
+            storage.markInstalled(
+                langCode = targetLang.code,
+                pack = pack,
+                version = release.version,
+                zipFile = zipFile,
+                switchedLanguage = switching,
+                storyBins = outcome.installedStoryBins
+            )
+            mutable.update { it.copy(installed = storage.installedState()) }
 
             val name = if (pack == Pack.UI) "UI & Game Data" else "Story"
             val note = if (outcome.skippedCount > 0) {
@@ -175,9 +291,16 @@ class EggplantViewModel(private val app: Application) : AndroidViewModel(app) {
             } else {
                 ""
             }
+            val switchNote = if (switching && pack == Pack.UI && targetLang.hasStory) {
+                " Previous language files were cleared — tap Install on Story to add ${targetLang.label} story."
+            } else if (switching && pack == Pack.STORY) {
+                " Previous language files were cleared — tap Install on UI & Game Data to add ${targetLang.label} UI."
+            } else {
+                ""
+            }
             Prompt.Message(
-                "$name installed",
-                "You can now open Fate/Grand Order.$note"
+                "$name (${targetLang.label}) installed",
+                "You can now open Fate/Grand Order.$switchNote$note"
             )
         }
     }
@@ -202,7 +325,7 @@ class EggplantViewModel(private val app: Application) : AndroidViewModel(app) {
                 bridge.deleteGameFiles(storyBins)
             }
             storage.clearInstalled()
-            mutable.update { it.copy(saved = emptyMap()) }
+            mutable.update { it.copy(installed = InstalledState()) }
             Prompt.Message("Eggplant", result)
         }
     }

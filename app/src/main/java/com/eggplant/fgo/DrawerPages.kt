@@ -84,15 +84,19 @@ internal fun Restore(busy: Boolean, restore: () -> Unit) {
 
 @Composable
 internal fun About() {
+    val uri = LocalUriHandler.current
+    var linkFailed by rememberSaveable { mutableStateOf(false) }
+
     Panel {
         Heading("Navigation")
-        Detail("Tap Install next to UI & Game Data (English) or Story (English) on the main screen. Use the ☰ menu for setup steps or to Reset to Original.")
+        Detail("Tap Install next to UI & Game data or Story on the main screen. Use the ☰ menu for setup steps or to Reset to Original.")
     }
 
     Panel {
         Heading("Translations")
-        Detail("• Official EN: Singularities 1–7, Part 1.5, Lostbelts 1–7, OC 1–3, Interludes, Events, Servants, and menus.")
-        Detail("• AI Translation: Ordeal Call 4, Final Chapter, After-Time (using Opus 5.6).")
+        Detail("• English: Official EN for Singularities 1–7, Part 1.5, Lostbelts 1–7, OC 1–3, Interludes, Events, Servants, and menus. AI translation for Ordeal Call 4, Final Chapter, and After-Time (using Opus 5.6).")
+        Detail("• Français: Full AI translation (using Sonnet 5.6), guided by a lore glossary based on the French TYPE-MOON Wiki & FuyukiTrad conventions.")
+        Detail("• Español (Latinoamérica): Full AI translation (using Sonnet 5.6), guided by a lore glossary based on the Spanish TYPE-MOON Wiki & LATAM community conventions.")
     }
 
     Panel {
@@ -102,6 +106,15 @@ internal fun About() {
                 "• chaldea-data (Servant, skill, and CE names)\n" +
                 "• Shizuku (rootless file access)"
         )
+    }
+
+    Panel {
+        Heading("Support")
+        Detail("If you'd like to help cover hosting and translation costs:")
+        TextButton({
+            linkFailed = runCatching { uri.openUri("https://ko-fi.com/eggplantfgo") }.isFailure
+        }) { Text("Donate") }
+        if (linkFailed) Detail("Open ko-fi.com/eggplantfgo in your browser.")
     }
 
     Panel {

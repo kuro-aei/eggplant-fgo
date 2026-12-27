@@ -1,18 +1,20 @@
 package com.eggplant.fgo
 
 import android.content.Context
-import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.stringPreferencesKey
-import androidx.datastore.preferences.core.stringSetPreferencesKey
-import androidx.datastore.preferences.preferencesDataStore
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.util.zip.CRC32
 import java.util.zip.ZipFile
-import kotlinx.coroutines.flow.first
 
-private val Context.preferences by preferencesDataStore("packs")
+data class InstalledState(
+    val langCode: String? = null,
+    val uiVersion: String? = null,
+    val storyVersion: String? = null
+) {
+    fun versionFor(pack: Pack): String? = if (pack == Pack.UI) uiVersion else storyVersion
+    val hasAny: Boolean get() = !langCode.isNullOrBlank() && (!uiVersion.isNullOrBlank() || !storyVersion.isNullOrBlank())
+}
 
 // Validate streams without turning archive names into filesystem destinations.
 object PackCheck {
@@ -56,22 +58,30 @@ object PackCheck {
 
 class PackStorage(private val context: Context, private val repository: ManifestRepository) {
     private val folder = File(context.filesDir, "packs")
-    private fun versionKey(pack: Pack) = stringPreferencesKey(pack.name + "_version")
-    private fun hashKey(pack: Pack) = stringPreferencesKey(pack.name + "_hash")
-    private val installedStoryBinsKey = stringSetPreferencesKey("installed_story_bins")
-    private fun path(pack: Pack, hash: String) = File(folder, "${pack.name}-$hash.zip")
+    private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-    suspend fun saved(): Map<Pack, String> {
-        val values = context.preferences.data.first()
-        return buildMap {
-            for (pack in Pack.entries) {
-                val version = values[versionKey(pack)] ?: continue
-                put(pack, version)
-            }
-        }
+    private fun path(langCode: String, pack: Pack, hash: String) =
+        File(folder, "${langCode}-${pack.name}-$hash.zip")
+
+    fun selectedLangCode(): String? = prefs.getString(KEY_SELECTED_LANG, null)
+
+    fun saveSelectedLangCode(code: String) {
+        prefs.edit().putString(KEY_SELECTED_LANG, code).apply()
     }
 
-    suspend fun downloadAndVerify(pack: Pack, release: Release, show: (String, Float?) -> Unit): File {
+    fun cachedManifestJson(): String? = prefs.getString(KEY_CACHED_MANIFEST, null)
+
+    fun saveCachedManifestJson(rawJson: String) {
+        prefs.edit().putString(KEY_CACHED_MANIFEST, rawJson).apply()
+    }
+
+    fun installedState(): InstalledState = InstalledState(
+        langCode = prefs.getString(KEY_INSTALLED_LANG, null),
+        uiVersion = prefs.getString(KEY_INSTALLED_UI_VERSION, null),
+        storyVersion = prefs.getString(KEY_INSTALLED_STORY_VERSION, null)
+    )
+
+    fun downloadAndVerify(langCode: String, pack: Pack, release: Release, show: (String, Float?) -> Unit): File {
         check(folder.isDirectory || folder.mkdirs())
         val temp = File(context.cacheDir, "pack.part")
         try {
@@ -79,9 +89,9 @@ class PackStorage(private val context: Context, private val repository: Manifest
             val hash = repository.download(release, temp) { show("Downloading…", it) }
             show("Verifying…", null)
             PackCheck.verify(temp)
-            val target = path(pack, hash)
+            val target = path(langCode, pack, hash)
             Files.move(temp.toPath(), target.toPath(), ATOMIC_MOVE)
-            folder.listFiles()?.filter { it.name.startsWith(pack.name + "-") && it != target }
+            folder.listFiles()?.filter { it.name.startsWith("${langCode}-${pack.name}-") && it != target }
                 ?.forEach { it.delete() }
             return target
         } finally {
@@ -89,28 +99,74 @@ class PackStorage(private val context: Context, private val repository: Manifest
         }
     }
 
-    suspend fun markInstalled(pack: Pack, version: String, zipFile: File, storyBins: Set<String> = emptySet()) {
+    fun markInstalled(
+        langCode: String,
+        pack: Pack,
+        version: String,
+        zipFile: File,
+        switchedLanguage: Boolean = false,
+        storyBins: Set<String> = emptySet()
+    ) {
         val hash = zipFile.sha256()
-        context.preferences.edit { prefs ->
-            prefs[versionKey(pack)] = version
-            prefs[hashKey(pack)] = hash
-            if (pack == Pack.STORY && storyBins.isNotEmpty()) {
-                val existing = prefs[installedStoryBinsKey].orEmpty()
-                prefs[installedStoryBinsKey] = existing + storyBins
+        val editor = prefs.edit()
+        editor.putString(KEY_INSTALLED_LANG, langCode)
+        if (switchedLanguage) {
+            if (pack == Pack.UI) {
+                editor.putString(KEY_INSTALLED_UI_VERSION, version)
+                editor.putString(KEY_INSTALLED_UI_HASH, hash)
+                editor.remove(KEY_INSTALLED_STORY_VERSION)
+                editor.remove(KEY_INSTALLED_STORY_HASH)
+                editor.remove(KEY_INSTALLED_STORY_BINS)
+            } else {
+                editor.remove(KEY_INSTALLED_UI_VERSION)
+                editor.remove(KEY_INSTALLED_UI_HASH)
+                editor.putString(KEY_INSTALLED_STORY_VERSION, version)
+                editor.putString(KEY_INSTALLED_STORY_HASH, hash)
+                if (storyBins.isNotEmpty()) {
+                    editor.putStringSet(KEY_INSTALLED_STORY_BINS, storyBins.toSet())
+                } else {
+                    editor.remove(KEY_INSTALLED_STORY_BINS)
+                }
+            }
+        } else {
+            if (pack == Pack.UI) {
+                editor.putString(KEY_INSTALLED_UI_VERSION, version)
+                editor.putString(KEY_INSTALLED_UI_HASH, hash)
+            } else {
+                editor.putString(KEY_INSTALLED_STORY_VERSION, version)
+                editor.putString(KEY_INSTALLED_STORY_HASH, hash)
+                if (storyBins.isNotEmpty()) {
+                    val existing = prefs.getStringSet(KEY_INSTALLED_STORY_BINS, emptySet()).orEmpty()
+                    editor.putStringSet(KEY_INSTALLED_STORY_BINS, existing + storyBins)
+                }
             }
         }
+        editor.apply()
     }
 
-    suspend fun installedStoryBins(): Set<String> =
-        context.preferences.data.first()[installedStoryBinsKey].orEmpty()
+    fun installedStoryBins(): Set<String> =
+        prefs.getStringSet(KEY_INSTALLED_STORY_BINS, emptySet()).orEmpty().toSet()
 
-    suspend fun clearInstalled() {
-        context.preferences.edit { prefs ->
-            for (pack in Pack.entries) {
-                prefs.remove(versionKey(pack))
-                prefs.remove(hashKey(pack))
-            }
-            prefs.remove(installedStoryBinsKey)
-        }
+    fun clearInstalled() {
+        prefs.edit()
+            .remove(KEY_INSTALLED_LANG)
+            .remove(KEY_INSTALLED_UI_VERSION)
+            .remove(KEY_INSTALLED_UI_HASH)
+            .remove(KEY_INSTALLED_STORY_VERSION)
+            .remove(KEY_INSTALLED_STORY_HASH)
+            .remove(KEY_INSTALLED_STORY_BINS)
+            .apply()
+    }
+
+    companion object {
+        private const val PREFS_NAME = "eggplant_prefs"
+        private const val KEY_SELECTED_LANG = "selected_lang_code"
+        private const val KEY_CACHED_MANIFEST = "cached_manifest_json"
+        private const val KEY_INSTALLED_LANG = "installed_lang_code"
+        private const val KEY_INSTALLED_UI_VERSION = "installed_ui_version"
+        private const val KEY_INSTALLED_STORY_VERSION = "installed_story_version"
+        private const val KEY_INSTALLED_UI_HASH = "installed_ui_hash"
+        private const val KEY_INSTALLED_STORY_HASH = "installed_story_hash"
+        private const val KEY_INSTALLED_STORY_BINS = "installed_story_bins"
     }
 }

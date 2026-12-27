@@ -140,6 +140,29 @@ object AssetStorageCrypto {
         return AssetStorageDoc(crc32, bodyLines, byBin)
     }
 
+    data class BundlePatch(val size: Long, val crc32: Long)
+
+    fun applyPatches(doc: AssetStorageDoc, patches: Map<String, BundlePatch>): AssetStorageDoc {
+        if (patches.isEmpty()) return doc
+        val updated = doc.bodyLines.map { line ->
+            if (line.isEmpty() || line.startsWith("@")) return@map line
+            val parts = line.split(',').toMutableList()
+            if (parts.size >= 5) {
+                val patch = patches[parts[4]]
+                if (patch != null) {
+                    parts[0] = "1"
+                    parts[2] = patch.size.toString()
+                    parts[3] = patch.crc32.toString()
+                    return@map parts.joinToString(",")
+                }
+            }
+            line
+        }
+        val body = updated.joinToString("\n") + "\n"
+        val newCrc = unsignedCrc32(body.toByteArray(Charsets.UTF_8))
+        return parseDoc(newCrc, updated)
+    }
+
     fun markDownloaded(doc: AssetStorageDoc, assetPaths: Set<String>): AssetStorageDoc {
         if (assetPaths.isEmpty()) return doc
         val updated = doc.bodyLines.map { line ->

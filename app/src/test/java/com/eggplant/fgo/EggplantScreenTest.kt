@@ -20,16 +20,13 @@ import org.robolectric.annotation.GraphicsMode
 class EggplantScreenTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
 
-    @Test fun homeAndMissingGameDialog() {
-        compose.onNodeWithText("UI & Game Data (English)").assertIsDisplayed()
-        compose.onNodeWithText("Story (English)").assertIsDisplayed()
-        compose.onAllNodesWithText("Install")[0].performClick()
-        val message = "Fate/Grand Order JP was not found on this device."
-        compose.waitUntil(5000) {
-            runCatching { compose.onNodeWithText(message).assertIsDisplayed() }.isSuccess
+    @Test fun homeRendersDynamicRowsAndRefreshAction() {
+        compose.onNodeWithContentDescription("Refresh languages").assertIsDisplayed()
+        compose.onNodeWithContentDescription("About & Credits").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Open menu").assertIsDisplayed()
+        compose.onAllNodesWithText("Install").fetchSemanticsNodes().let {
+            assert(it.size == 2)
         }
-        compose.onNodeWithText("OK").performClick()
-        compose.onNodeWithText("UI & Game Data (English)").assertIsDisplayed()
     }
 
     @Test fun topRightInfoOpensAboutAndDrawerOpensGuide() {
@@ -51,9 +48,7 @@ class EggplantScreenTest {
         compose.onNodeWithText("Samsung · Keep Shizuku out of Sleeping apps.")
             .performScrollTo().assertIsDisplayed()
         compose.onNodeWithContentDescription("Back").performClick()
-        compose.waitUntil(5000) {
-            compose.onAllNodesWithText("Story (English)").fetchSemanticsNodes().isNotEmpty()
-        }
-        compose.onNodeWithText("Story (English)").assertIsDisplayed()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Refresh languages").assertIsDisplayed()
     }
 }

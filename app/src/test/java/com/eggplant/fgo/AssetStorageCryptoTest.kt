@@ -57,28 +57,31 @@ class AssetStorageCryptoTest {
         assertEquals("0,DATA0,222208,3613641386,ScriptActionEncrypt/05,c01c5f", reDecoded.bodyLines[2])
     }
 
-    @Test fun patchInstallerVerifiesCrcSkipsOutdatedAndUpdatesAssetStorageInPlace() {
+    @Test fun patchInstallerMarksDownloadedPreservingSizeAndCrcAndSkipsUnknownBundles() {
         val bin04Data = "patched-story-04-exact-match".toByteArray()
-        val bin05OutdatedData = "outdated-story-05-mismatch".toByteArray()
+        val bin05LargerData = "patched-story-05-larger-than-original-bundle-bytes".toByteArray()
+        val unknownBinData = "unknown-bundle-not-in-index".toByteArray()
         val crc04 = CRC32().apply { update(bin04Data) }.value
         val bin04Name = AssetStorageCrypto.shaBin("ScriptActionEncrypt/04")
         val bin05Name = AssetStorageCrypto.shaBin("ScriptActionEncrypt/05")
+        val unknownBinName = "0".repeat(40) + ".bin"
 
         val liveLines = listOf(
             "@FgoDataVersion0066,20160420_1,20261223_01:07",
             "0,DATA0,${bin04Data.size},$crc04,ScriptActionEncrypt/04,411e79",
-            "0,DATA0,999999,123456,ScriptActionEncrypt/05,c01c5f"
+            "0,DATA0,10,123456,ScriptActionEncrypt/05,c01c5f"
         )
         val liveBody = liveLines.joinToString("\n") + "\n"
         val liveEncrypted = AssetStorageCrypto.encrypt(
             AssetStorageDoc(AssetStorageCrypto.unsignedCrc32(liveBody.toByteArray()), liveLines, emptyMap())
         )
 
-        // Build test ZIP containing matching 04, outdated 05, AND a stale cfb1d363 that MUST be ignored!
+        // Build test ZIP containing exact 04, larger 05, unknown bundle, AND a stale cfb1d363 that MUST be ignored!
         val zipFile = temp.newFile("story_test.zip")
         ZipOutputStream(zipFile.outputStream()).use { zos ->
             zos.putNextEntry(ZipEntry("d713/$bin04Name")); zos.write(bin04Data); zos.closeEntry()
-            zos.putNextEntry(ZipEntry("d713/$bin05Name")); zos.write(bin05OutdatedData); zos.closeEntry()
+            zos.putNextEntry(ZipEntry("d713/$bin05Name")); zos.write(bin05LargerData); zos.closeEntry()
+            zos.putNextEntry(ZipEntry("d713/$unknownBinName")); zos.write(unknownBinData); zos.closeEntry()
             zos.putNextEntry(ZipEntry("d713/cfb1d36393fd67385e046b084b7cf7ed"))
             zos.write("stale-index-must-be-ignored".toByteArray()); zos.closeEntry()
         }
@@ -104,14 +107,15 @@ class AssetStorageCryptoTest {
         }
 
         val outcome = PatchInstaller(temp.newFolder("ext_cache")).installZip(Pack.STORY, zipFile, fakeAccess)
-        assertEquals(1, outcome.installedCount)
+        assertEquals(2, outcome.installedCount)
         assertEquals(1, outcome.skippedCount)
-        assertEquals(setOf("d713/$bin04Name"), outcome.installedStoryBins)
+        assertEquals(setOf("d713/$bin04Name", "d713/$bin05Name"), outcome.installedStoryBins)
         assertArrayEquals(bin04Data, gameFiles["d713/$bin04Name"])
-        assertNull(gameFiles["d713/$bin05Name"])
+        assertArrayEquals(bin05LargerData, gameFiles["d713/$bin05Name"])
+        assertNull(gameFiles["d713/$unknownBinName"])
 
         val updatedDoc = AssetStorageCrypto.decrypt(gameFiles["d713/cfb1d36393fd67385e046b084b7cf7ed"]!!)
         assertEquals("1,DATA0,${bin04Data.size},$crc04,ScriptActionEncrypt/04,411e79", updatedDoc.bodyLines[1])
-        assertEquals("0,DATA0,999999,123456,ScriptActionEncrypt/05,c01c5f", updatedDoc.bodyLines[2])
+        assertEquals("1,DATA0,10,123456,ScriptActionEncrypt/05,c01c5f", updatedDoc.bodyLines[2])
     }
 }

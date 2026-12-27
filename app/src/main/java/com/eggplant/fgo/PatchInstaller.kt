@@ -72,18 +72,14 @@ internal class PatchInstaller(
                     val rel = entry.name
                     val stageName = "p_${idx}.bin"
                     val outFile = File(stage, stageName)
-                    val crc = CRC32()
                     val sha = MessageDigest.getInstance("SHA-256")
-                    var length = 0L
                     zip.getInputStream(entry).buffered().use { input ->
                         outFile.outputStream().buffered().use { output ->
                             while (true) {
                                 val n = input.read(buffer)
                                 if (n < 0) break
                                 output.write(buffer, 0, n)
-                                crc.update(buffer, 0, n)
                                 sha.update(buffer, 0, n)
-                                length += n
                             }
                         }
                     }
@@ -95,7 +91,7 @@ internal class PatchInstaller(
                     } else {
                         val binName = rel.substringAfter('/')
                         val row = liveDoc.rowsByBin[binName]
-                        if (row != null && row.size == length && row.crc32 == crc.value) {
+                        if (row != null) {
                             stagedEntries.add(StagedInstallEntry(stageName, rel, shaHex))
                             installedAssetPaths.add(row.assetPath)
                             if (pack == Pack.STORY && isDeletableStoryPath(rel)) {
@@ -103,7 +99,7 @@ internal class PatchInstaller(
                             }
                             installedCount++
                         } else {
-                            // Game updated on server — skip safely instead of triggering cache wipe.
+                            // Unknown bundle not present in this game build — skip safely.
                             outFile.delete()
                             skippedCount++
                         }
