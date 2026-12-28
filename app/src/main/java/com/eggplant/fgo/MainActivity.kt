@@ -9,11 +9,13 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -21,6 +23,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.Info
@@ -270,33 +275,85 @@ private fun EggplantApp(model: EggplantViewModel) {
                                 .verticalScroll(rememberScrollState())
                         ) {
                             if (state.languages.size > 1) {
-                                Row(
+                                var langExpanded by remember { mutableStateOf(false) }
+                                Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .horizontalScroll(rememberScrollState())
-                                        .padding(horizontal = 18.dp, vertical = 12.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        .padding(horizontal = 18.dp, vertical = 12.dp)
                                 ) {
-                                    for (entry in state.languages) {
-                                        val selected = entry.code == lang?.code
-                                        FilterChip(
-                                            selected = selected,
-                                            enabled = !state.busy,
-                                            onClick = { model.selectLanguage(entry.code) },
-                                            label = { Text(entry.label, fontSize = 13.sp, fontWeight = FontWeight.Medium) },
-                                            colors = FilterChipDefaults.filterChipColors(
-                                                containerColor = SubpageCard,
-                                                labelColor = MutedText,
-                                                selectedContainerColor = IceLavender,
-                                                selectedLabelColor = DeepIndigo
-                                            ),
-                                            border = FilterChipDefaults.filterChipBorder(
-                                                enabled = !state.busy,
-                                                selected = selected,
-                                                borderColor = Hairline,
-                                                selectedBorderColor = IceLavender
+                                    Surface(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(24.dp))
+                                            .clickable(enabled = !state.busy) { langExpanded = !langExpanded },
+                                        shape = RoundedCornerShape(24.dp),
+                                        color = SubpageCard,
+                                        border = BorderStroke(1.dp, Hairline)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 18.dp, vertical = 12.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Text(
+                                                text = lang?.label ?: "Select language",
+                                                color = Color.White,
+                                                fontSize = 14.sp,
+                                                fontWeight = FontWeight.Medium
                                             )
-                                        )
+                                            Icon(
+                                                imageVector = if (langExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                                                contentDescription = if (langExpanded) "Hide languages" else "Show languages",
+                                                tint = MutedText
+                                            )
+                                        }
+                                    }
+                                    AnimatedVisibility(visible = langExpanded) {
+                                        Surface(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(top = 8.dp),
+                                            shape = RoundedCornerShape(16.dp),
+                                            color = SubpageCard,
+                                            border = BorderStroke(1.dp, Hairline)
+                                        ) {
+                                            Column(Modifier.fillMaxWidth()) {
+                                                state.languages.forEachIndexed { index, entry ->
+                                                    val selected = entry.code == lang?.code
+                                                    Row(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .clickable(enabled = !state.busy) {
+                                                                model.selectLanguage(entry.code)
+                                                                langExpanded = false
+                                                            }
+                                                            .padding(horizontal = 18.dp, vertical = 13.dp),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.SpaceBetween
+                                                    ) {
+                                                        Text(
+                                                            text = entry.label,
+                                                            color = if (selected) IceLavender else Color.White,
+                                                            fontSize = 14.sp,
+                                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                                                        )
+                                                        if (selected) {
+                                                            Icon(
+                                                                imageVector = Icons.Default.Check,
+                                                                contentDescription = "Selected",
+                                                                tint = IceLavender,
+                                                                modifier = Modifier.size(18.dp)
+                                                            )
+                                                        }
+                                                    }
+                                                    if (index < state.languages.lastIndex) {
+                                                        HorizontalDivider(thickness = 1.dp, color = Hairline)
+                                                    }
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                                 HorizontalDivider(thickness = 1.dp, color = Hairline)
