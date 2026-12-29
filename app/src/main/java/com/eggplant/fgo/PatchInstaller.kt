@@ -20,12 +20,21 @@ data class InstallOutcome(
  * - Flips ONLY col0 = "1" on installed bundles, recalculates ~CRC32, re-encrypts AssetStorage, and applies atomically.
  */
 internal class PatchInstaller(
-    private val externalCache: File
+    private val externalCache: File,
+    private val appFilesDir: File? = null
 ) {
     private val stage: File get() = File(externalCache, "stage")
     private val masterRel = "bfaa/77e36b481d2d287a785300f98879bfa9"
     private val indexRel = "d713/cfb1d36393fd67385e046b084b7cf7ed"
     private val bundleRel = Regex("d713/[0-9a-f]{40}\\.bin")
+
+    companion object {
+        fun hasMasterPatch(zipFile: File): Boolean = try {
+            ZipFile(zipFile).use { it.getEntry(MasterDataPatcher.PATCH_ENTRY) != null }
+        } catch (_: Exception) {
+            false
+        }
+    }
 
     fun installZip(
         pack: Pack,
@@ -53,6 +62,9 @@ internal class PatchInstaller(
             val installedStoryBins = linkedSetOf<String>()
             var installedCount = 0
             var skippedCount = 0
+            var pendingPatchedBfaaSha: String? = null
+            val stockBfaaFile = appFilesDir?.let { File(it, "stock_bfaa.bin") }
+            val lastPatchedShaFile = appFilesDir?.let { File(it, "last_patched_bfaa.sha256") }
 
             ZipFile(zipFile).use { zip ->
                 val validEntries = zip.entries().toList().filter { entry ->
@@ -60,7 +72,7 @@ internal class PatchInstaller(
                     !entry.isDirectory &&
                         '\\' !in name && ':' !in name && '\u0000' !in name &&
                         name.split('/').none { it.isEmpty() || it == "." || it == ".." } &&
-                        (name == masterRel || bundleRel.matches(name))
+                        (name == masterRel || name == MasterDataPatcher.PATCH_ENTRY || bundleRel.matches(name))
                 }
                 if (validEntries.isEmpty()) {
                     throw UserError("This patch archive contains no supported game files.")
@@ -70,6 +82,56 @@ internal class PatchInstaller(
                 validEntries.forEachIndexed { idx, entry ->
                     show("Preparing files…", (idx + 1).toFloat() / (validEntries.size + 1))
                     val rel = entry.name
+                    if (rel == MasterDataPatcher.PATCH_ENTRY) {
+                        show("Reading live game data…", null)
+                        val liveBfaaFile = File(stage, "live_bfaa.bin")
+                        val liveIdxFile = File(stage, "live_bfaa_idx.bin")
+                        if (!access.copyFromGame(MasterDataPatcher.MASTER_REL, stage, liveBfaaFile.name) ||
+                            !access.copyFromGame(MasterDataPatcher.INDEX_REL, stage, liveIdxFile.name)
+                        ) {
+                            throw UserError("Couldn’t read game master data. Open Fate/Grand Order to finish downloading, close it, then try again.")
+                        }
+                        val dictBytes = zip.getInputStream(entry).buffered().use { it.readBytes() }
+                        val patchedBfaaStage = "p_master.bin"
+                        val patchedBfaaFile = File(stage, patchedBfaaStage)
+                        val sourceBfaaFile = if (stockBfaaFile != null && lastPatchedShaFile != null) {
+                            val liveSha = liveBfaaFile.sha256()
+                            val lastSha = lastPatchedShaFile.takeIf { it.isFile }?.readText()?.trim()
+                            if (lastSha != null && liveSha == lastSha && stockBfaaFile.isFile) {
+                                // Live file is still our previous patch — patch from clean stock_bfaa.bin.
+                                stockBfaaFile
+                            } else {
+                                // Fresh/newer stock JP bfaa from FGO — cache it cleanly before patching.
+                                val tmpStock = File(appFilesDir, "stock_bfaa.tmp")
+                                liveBfaaFile.copyTo(tmpStock, overwrite = true)
+                                if (!tmpStock.renameTo(stockBfaaFile)) {
+                                    stockBfaaFile.delete()
+                                    tmpStock.copyTo(stockBfaaFile, overwrite = true)
+                                    tmpStock.delete()
+                                }
+                                stockBfaaFile
+                            }
+                        } else {
+                            liveBfaaFile
+                        }
+                        try {
+                            val dict = MasterDataPatcher.loadPatchDict(dictBytes)
+                            MasterDataPatcher.patchFile(sourceBfaaFile, liveIdxFile, dict, patchedBfaaFile) { frac ->
+                                show("Patching game data…", frac)
+                            }
+                        } catch (_: Exception) {
+                            throw UserError("Couldn’t patch live game data. FGO’s data format may have changed — try updating Eggplant.")
+                        } finally {
+                            liveBfaaFile.delete()
+                            liveIdxFile.delete()
+                        }
+                        val patchedSha = patchedBfaaFile.sha256()
+                        pendingPatchedBfaaSha = patchedSha
+                        stagedEntries.add(StagedInstallEntry(patchedBfaaStage, masterRel, patchedSha))
+                        installedCount++
+                        return@forEachIndexed
+                    }
+
                     val stageName = "p_${idx}.bin"
                     val outFile = File(stage, stageName)
                     val sha = MessageDigest.getInstance("SHA-256")
@@ -123,6 +185,9 @@ internal class PatchInstaller(
             show("Installing…", null)
             if (!access.applyStage(stage, stagedEntries)) {
                 throw UserError("Couldn’t write files to Fate/Grand Order. Make sure Shizuku is running and try again.")
+            }
+            if (pendingPatchedBfaaSha != null && lastPatchedShaFile != null) {
+                lastPatchedShaFile.writeText(pendingPatchedBfaaSha!!)
             }
 
             return InstallOutcome(

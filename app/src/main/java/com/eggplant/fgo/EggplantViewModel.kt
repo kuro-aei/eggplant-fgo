@@ -255,13 +255,16 @@ class EggplantViewModel(private val app: Application) : AndroidViewModel(app) {
             }
 
             val store = SnapshotStore(app.filesDir, cache)
+            val usesLiveMasterPatch = pack == Pack.UI && PatchInstaller.hasMasterPatch(zipFile)
             if (switching) {
                 // Cleanly reset previously patched UI & Story files so no mixed-language leftovers remain.
                 mutable.update { it.copy(stage = "Clearing previous language…", progress = null) }
-                store.preflight(restore = true, revision = rev)?.let {
-                    throw UserError("Couldn’t clear the previous language before switching: $it")
+                if (!usesLiveMasterPatch) {
+                    store.preflight(restore = true, revision = rev)?.let {
+                        throw UserError("Couldn’t clear the previous language before switching: $it")
+                    }
+                    store.run(restore = true, revision = rev, access = bridge)
                 }
-                store.run(restore = true, revision = rev, access = bridge)
                 val oldStoryBins = storage.installedStoryBins().toList()
                 if (oldStoryBins.isNotEmpty()) {
                     bridge.deleteGameFiles(oldStoryBins)
@@ -271,7 +274,7 @@ class EggplantViewModel(private val app: Application) : AndroidViewModel(app) {
                 store.ensureBackup(rev, bridge)
             }
 
-            val outcome = PatchInstaller(cache).installZip(pack, zipFile, bridge) { label, value ->
+            val outcome = PatchInstaller(cache, app.filesDir).installZip(pack, zipFile, bridge) { label, value ->
                 mutable.update { it.copy(stage = label, progress = value) }
             }
 

@@ -16,6 +16,7 @@ private val SHA256_HEX = Regex("[0-9a-f]{64}")
 
 internal fun isAllowedGamePath(relativePath: String): Boolean =
     relativePath == "bfaa/77e36b481d2d287a785300f98879bfa9" ||
+        relativePath == "bfaa/cfd0ddbb7e54f43c9ad8611729b968cf" ||
         relativePath == "d713/cfb1d36393fd67385e046b084b7cf7ed" ||
         GAME_BUNDLE_REL.matches(relativePath)
 
