@@ -1,6 +1,6 @@
 # Eggplant
 
-**Eggplant** is a free, open-source, rootless translation installer for **Fate/Grand Order JP** (`com.aniplex.fategrandorder`) — currently supporting **English**, **Français**, and **Español (Latinoamérica)**.
+**Eggplant** is a free, open-source, rootless translation installer for **Fate/Grand Order JP** (`com.aniplex.fategrandorder`) — currently supporting **English**, **Français**, **Español (Latinoamérica)**, and **Português (Brasil)**.
 
 ## Features
 - **Rootless:** Uses [Shizuku](https://shizuku.rikka.app/) to access FGO's game files on Android 11+ (no root required).
@@ -13,6 +13,7 @@
 - **English:** Official EN for Singularities 1–7, Part 1.5, Lostbelts 1–7, OC 1–3, Interludes, Events, Servants, and menus. AI translation for Ordeal Call 4, Final Chapter, and After-Time (using Opus 5.6).
 - **Français:** Full AI translation (using Sonnet 5.6), guided by a lore glossary based on the French TYPE-MOON Wiki & FuyukiTrad conventions.
 - **Español (Latinoamérica):** Full AI translation (using Sonnet 5.6), guided by a lore glossary based on the Spanish TYPE-MOON Wiki & LATAM community conventions.
+- **Português (Brasil):** Full AI translation (using Sonnet 5.6), guided by a lore glossary based on Brazilian Portuguese TYPE-MOON Wiki & Projeto Chaldea BR conventions.
 
 ## Installation
 1. Download the latest APK from [Releases](https://github.com/kuro-aei/eggplant-fgo/releases) and install it.
