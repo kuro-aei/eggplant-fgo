@@ -39,6 +39,8 @@ sealed interface Prompt {
 
 data class ScreenState(
     val page: Page = Page.HOME,
+    val games: List<String> = emptyList(),
+    val game: String = VANILLA_PACKAGE,
     val manifest: PackManifest? = null,
     val selectedLangCode: String? = null,
     val installed: InstalledState = InstalledState(),
@@ -100,6 +102,7 @@ class EggplantViewModel(private val app: Application) : AndroidViewModel(app) {
 
     init {
         Shizuku.addRequestPermissionResultListener(permissions)
+        refreshGames()
         val installed = storage.installedState()
         val savedCode = storage.selectedLangCode()
         val cachedManifest = storage.cachedManifestJson()?.let { raw ->
@@ -124,6 +127,26 @@ class EggplantViewModel(private val app: Application) : AndroidViewModel(app) {
     fun open(page: Page) = mutable.update { it.copy(page = page, prompt = null) }
     fun prompt(value: Prompt?) = mutable.update { it.copy(prompt = value) }
     private fun message(title: String, text: String) = prompt(Prompt.Message(title, text))
+
+    fun refreshGames() {
+        if (state.value.busy) return
+        val found = GAME_TARGETS.keys.filter {
+            runCatching { app.packageManager.getPackageInfo(it, 0) }.isSuccess
+        }
+        val saved = storage.selectedGame()
+        activate(if (saved in found) saved!! else found.firstOrNull() ?: VANILLA_PACKAGE, found)
+    }
+
+    fun selectGame(packageName: String) {
+        if (state.value.busy || packageName !in state.value.games) return
+        storage.saveSelectedGame(packageName)
+        activate(packageName, state.value.games)
+    }
+
+    private fun activate(packageName: String, found: List<String>) {
+        activeGamePackage = packageName
+        mutable.update { it.copy(games = found, game = packageName, installed = storage.installedState()) }
+    }
 
     fun selectLanguage(code: String) {
         val manifest = state.value.manifest ?: return
@@ -182,7 +205,7 @@ class EggplantViewModel(private val app: Application) : AndroidViewModel(app) {
     private fun revision(): String {
         val info = try {
             @Suppress("DEPRECATION")
-            app.packageManager.getPackageInfo(GAME_PACKAGE, 0)
+            app.packageManager.getPackageInfo(activeGamePackage, 0)
         } catch (_: PackageManager.NameNotFoundException) {
             throw UserError("Fate/Grand Order JP was not found on this device.")
         }
@@ -254,7 +277,7 @@ class EggplantViewModel(private val app: Application) : AndroidViewModel(app) {
                 mutable.update { it.copy(stage = shown, progress = value) }
             }
 
-            val store = SnapshotStore(app.filesDir, cache)
+            val store = SnapshotStore(storage.gameFilesDir(), cache)
             val usesLiveMasterPatch = pack == Pack.UI && PatchInstaller.hasMasterPatch(zipFile)
             if (switching) {
                 // Cleanly reset previously patched UI & Story files so no mixed-language leftovers remain.
@@ -274,7 +297,7 @@ class EggplantViewModel(private val app: Application) : AndroidViewModel(app) {
                 store.ensureBackup(rev, bridge)
             }
 
-            val outcome = PatchInstaller(cache, app.filesDir).installZip(pack, zipFile, bridge) { label, value ->
+            val outcome = PatchInstaller(cache, storage.gameFilesDir()).installZip(pack, zipFile, bridge) { label, value ->
                 mutable.update { it.copy(stage = label, progress = value) }
             }
 
@@ -311,7 +334,7 @@ class EggplantViewModel(private val app: Application) : AndroidViewModel(app) {
     fun restoreOriginal() = work {
         val rev = revision()
         val cache = requireCacheDir()
-        val store = SnapshotStore(app.filesDir, cache)
+        val store = SnapshotStore(storage.gameFilesDir(), cache)
         store.preflight(restore = true, revision = rev)?.let { return@work Prompt.Message("Eggplant", it) }
 
         if (needsLegacyStoragePermission(app)) {

@@ -60,6 +60,22 @@ class PackStorage(private val context: Context, private val repository: Manifest
     private val folder = File(context.filesDir, "packs")
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
+    // Vanilla keeps the original prefs file, so existing installs carry over.
+    private val gamePrefs
+        get() = if (activeGamePackage == VANILLA_PACKAGE) prefs
+        else context.getSharedPreferences("${PREFS_NAME}_$activeGamePackage", Context.MODE_PRIVATE)
+
+    // Backups and the cached stock master file must never cross between games.
+    fun gameFilesDir(): File =
+        if (activeGamePackage == VANILLA_PACKAGE) context.filesDir
+        else File(context.filesDir, "games/$activeGamePackage").also { check(it.isDirectory || it.mkdirs()) }
+
+    fun selectedGame(): String? = prefs.getString("selected_game", null)
+
+    fun saveSelectedGame(packageName: String) {
+        prefs.edit().putString("selected_game", packageName).apply()
+    }
+
     private fun path(langCode: String, pack: Pack, hash: String) =
         File(folder, "${langCode}-${pack.name}-$hash.zip")
 
@@ -76,9 +92,9 @@ class PackStorage(private val context: Context, private val repository: Manifest
     }
 
     fun installedState(): InstalledState = InstalledState(
-        langCode = prefs.getString(KEY_INSTALLED_LANG, null),
-        uiVersion = prefs.getString(KEY_INSTALLED_UI_VERSION, null),
-        storyVersion = prefs.getString(KEY_INSTALLED_STORY_VERSION, null)
+        langCode = gamePrefs.getString(KEY_INSTALLED_LANG, null),
+        uiVersion = gamePrefs.getString(KEY_INSTALLED_UI_VERSION, null),
+        storyVersion = gamePrefs.getString(KEY_INSTALLED_STORY_VERSION, null)
     )
 
     fun downloadAndVerify(langCode: String, pack: Pack, release: Release, show: (String, Float?) -> Unit): File {
@@ -108,7 +124,7 @@ class PackStorage(private val context: Context, private val repository: Manifest
         storyBins: Set<String> = emptySet()
     ) {
         val hash = zipFile.sha256()
-        val editor = prefs.edit()
+        val editor = gamePrefs.edit()
         editor.putString(KEY_INSTALLED_LANG, langCode)
         if (switchedLanguage) {
             if (pack == Pack.UI) {
@@ -136,7 +152,7 @@ class PackStorage(private val context: Context, private val repository: Manifest
                 editor.putString(KEY_INSTALLED_STORY_VERSION, version)
                 editor.putString(KEY_INSTALLED_STORY_HASH, hash)
                 if (storyBins.isNotEmpty()) {
-                    val existing = prefs.getStringSet(KEY_INSTALLED_STORY_BINS, emptySet()).orEmpty()
+                    val existing = gamePrefs.getStringSet(KEY_INSTALLED_STORY_BINS, emptySet()).orEmpty()
                     editor.putStringSet(KEY_INSTALLED_STORY_BINS, existing + storyBins)
                 }
             }
@@ -145,10 +161,10 @@ class PackStorage(private val context: Context, private val repository: Manifest
     }
 
     fun installedStoryBins(): Set<String> =
-        prefs.getStringSet(KEY_INSTALLED_STORY_BINS, emptySet()).orEmpty().toSet()
+        gamePrefs.getStringSet(KEY_INSTALLED_STORY_BINS, emptySet()).orEmpty().toSet()
 
     fun clearInstalled() {
-        prefs.edit()
+        gamePrefs.edit()
             .remove(KEY_INSTALLED_LANG)
             .remove(KEY_INSTALLED_UI_VERSION)
             .remove(KEY_INSTALLED_UI_HASH)

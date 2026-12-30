@@ -1,6 +1,6 @@
 # Eggplant
 
-**Eggplant** is a free, open-source, rootless translation installer for **Fate/Grand Order JP** (`com.aniplex.fategrandorder`) — currently supporting **English**, **Français**, **Español (Latinoamérica)**, and **Português (Brasil)**.
+**Eggplant** is a free, open-source, rootless translation installer for **Fate/Grand Order JP** (`com.aniplex.fategrandorder`) and JP BetterFGO builds — currently supporting **English**, **Français**, **Español (Latinoamérica)**, and **Português (Brasil)**.
 
 ## Features
 - **Rootless:** Uses [Shizuku](https://shizuku.rikka.app/) to access FGO's game files on Android 11+ (no root required).

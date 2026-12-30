@@ -53,6 +53,7 @@ internal class ShizukuFileAccess private constructor(
             try {
                 Shizuku.bindUserService(args, connection)
                 val bridge = withTimeoutOrNull(12000) { ready.await() } ?: return null
+                if (!bridge.selectGame(activeGamePackage)) return null
                 bound = true
                 return ShizukuFileAccess(bridge, ::release)
             } finally {
@@ -68,7 +69,7 @@ internal class RootFileAccess : PrivilegedFileAccess {
         checkStage(stage.absolutePath)
         val script = buildString {
             appendLine("set -e")
-            appendLine("am force-stop --user 0 $GAME_PACKAGE")
+            appendLine("am force-stop --user 0 $activeGamePackage")
             originals.forEachIndexed { i, name ->
                 val game = "$GAME_FILES/$name"
                 val staged = stage.slot(i).absolutePath
@@ -113,7 +114,7 @@ internal class RootFileAccess : PrivilegedFileAccess {
         require(entries.isNotEmpty())
         val script = buildString {
             appendLine("set -e")
-            appendLine("am force-stop --user 0 $GAME_PACKAGE")
+            appendLine("am force-stop --user 0 $activeGamePackage")
             for (e in entries) {
                 require(isSafeStageName(e.stageName) && isAllowedGamePath(e.relativeGamePath))
                 val staged = File(stage, e.stageName).absolutePath
@@ -134,7 +135,7 @@ internal class RootFileAccess : PrivilegedFileAccess {
         if (relativePaths.isEmpty()) return true
         val script = buildString {
             appendLine("set -e")
-            appendLine("am force-stop --user 0 $GAME_PACKAGE")
+            appendLine("am force-stop --user 0 $activeGamePackage")
             for (rel in relativePaths) {
                 require(isDeletableStoryPath(rel))
                 appendLine("rm -f $GAME_FILES/$rel")

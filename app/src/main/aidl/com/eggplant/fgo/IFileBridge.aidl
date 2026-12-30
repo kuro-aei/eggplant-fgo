@@ -7,5 +7,6 @@ interface IFileBridge {
     boolean copyFromGame(String relativePath, String stageDirectory, String stageName) = 3;
     boolean applyStage(String stageDirectory, String manifestText) = 4;
     boolean deleteGameFiles(String relativePaths) = 5;
+    boolean selectGame(String packageName) = 6;
     void destroy() = 16777114;
 }

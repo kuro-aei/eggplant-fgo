@@ -47,6 +47,11 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
     private val model: EggplantViewModel by viewModels()
 
+    override fun onResume() {
+        super.onResume()
+        model.refreshGames()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -274,6 +279,26 @@ private fun EggplantApp(model: EggplantViewModel) {
                                 .fillMaxWidth()
                                 .verticalScroll(rememberScrollState())
                         ) {
+                            if (state.games.size > 1) {
+                                Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp)) {
+                                    state.games.forEach { game ->
+                                        Row(
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .clickable(enabled = !state.busy) { model.selectGame(game) },
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            RadioButton(
+                                                selected = game == state.game,
+                                                onClick = { model.selectGame(game) },
+                                                enabled = !state.busy
+                                            )
+                                            Text(GAME_TARGETS.getValue(game), color = Color.White, fontSize = 14.sp)
+                                        }
+                                    }
+                                }
+                                HorizontalDivider(thickness = 1.dp, color = Hairline)
+                            }
                             if (state.languages.size > 1) {
                                 var langExpanded by remember { mutableStateOf(false) }
                                 Column(

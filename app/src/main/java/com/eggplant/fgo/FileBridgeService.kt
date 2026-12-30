@@ -6,7 +6,7 @@ import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.util.concurrent.TimeUnit
 import kotlin.system.exitProcess
 
-internal const val GAME_FILES = "/sdcard/Android/data/$GAME_PACKAGE/files/data"
+internal val GAME_FILES get() = "/sdcard/Android/data/$activeGamePackage/files/data"
 private const val STAGE_EMULATED = "/storage/emulated/0/Android/data/com.eggplant.fgo/cache/stage"
 private const val STAGE_SDCARD = "/sdcard/Android/data/com.eggplant.fgo/cache/stage"
 
@@ -48,7 +48,7 @@ internal fun command(vararg args: String): Boolean {
 class FileBridgeService : IFileBridge.Stub() {
     private fun stopped(stageDirectory: String, block: (File) -> Unit): Boolean = try {
         checkStage(stageDirectory)
-        check(command("/system/bin/am", "force-stop", "--user", "0", GAME_PACKAGE))
+        check(command("/system/bin/am", "force-stop", "--user", "0", activeGamePackage))
         block(File(stageDirectory))
         true
     } catch (_: Exception) {
@@ -65,6 +65,12 @@ class FileBridgeService : IFileBridge.Stub() {
             target.outputStream().buffered().use { output -> input.copyTo(output, 65536) }
         }
         check(target.length() == source.length())
+    }
+
+    override fun selectGame(packageName: String): Boolean {
+        if (packageName !in GAME_TARGETS) return false
+        activeGamePackage = packageName
+        return true
     }
 
     override fun capture(stageDirectory: String) = stopped(stageDirectory) { stage ->
@@ -125,7 +131,7 @@ class FileBridgeService : IFileBridge.Stub() {
         }
 
     override fun deleteGameFiles(relativePaths: String): Boolean = try {
-        check(command("/system/bin/am", "force-stop", "--user", "0", GAME_PACKAGE))
+        check(command("/system/bin/am", "force-stop", "--user", "0", activeGamePackage))
         for (rel in relativePaths.lineSequence().map(String::trim).filter(String::isNotEmpty)) {
             require(isDeletableStoryPath(rel))
             val target = File(GAME_FILES, rel)
